@@ -1,0 +1,27 @@
+{
+  "name": "MacLock",
+  "prefix": "ML",
+  "kind": "personal",
+  "context": {
+    "handle": "cpheinrich"
+  },
+  "review": {
+    "required": true,
+    "visualEvidence": {
+      "enabled": true,
+      "include": [
+        "apps/web/**/*.{avif,css,gif,ico,jpeg,jpg,jsx,png,scss,svg,tsx,webp}",
+        "apps/ios/**/*.swift",
+        "apps/ios/**/*.xcassets/**",
+        "packages/shared/tokens/**",
+        "hq/brand/tokens.json"
+      ],
+      "exclude": [
+        "apps/web/**/*.{spec,test}.{ts,tsx}",
+        "apps/web/e2e/**",
+        "apps/ios/**/*Tests/**"
+      ],
+      "allowedUrlPrefixes": []
+    }
+  }
+}

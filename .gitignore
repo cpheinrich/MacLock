@@ -1,0 +1,8 @@
+# Local state and release artifacts
+local/
+.env
+.env.local
+.DS_Store
+.build/
+.swiftpm/
+dist/
