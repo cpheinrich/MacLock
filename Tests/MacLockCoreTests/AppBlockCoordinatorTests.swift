@@ -24,7 +24,7 @@ struct AppBlockCoordinatorTests {
         #expect(coordinator.selection == [BlockedApp(bundleIdentifier: "com.openai.codex", name: "Codex")])
         #expect(store.loadSelection() == coordinator.selection)
 
-        coordinator.removeApplication(bundleIdentifier: "com.openai.codex")
+        #expect(!coordinator.removeApplication(bundleIdentifier: "com.openai.codex"))
         #expect(AppBlockCoordinator(
             store: store, terminator: RecordingTerminator(), registrar: NoopRegistrar()
         ).selection.isEmpty)
@@ -42,16 +42,79 @@ struct AppBlockCoordinatorTests {
         )
 
         try coordinator.start(duration: 60, now: now)
-        coordinator.removeApplication(bundleIdentifier: "com.openai.codex")
+        #expect(coordinator.removeApplication(bundleIdentifier: "com.openai.codex", now: now))
         coordinator.enforce(now: now.addingTimeInterval(59))
 
         #expect(store.selection.isEmpty)
         #expect(store.activeIDs == ["com.openai.codex"])
+        #expect(coordinator.activeApps.map(\.name) == ["Codex"])
         #expect(terminator.calls.last == ["com.openai.codex"])
         coordinator.enforce(now: now.addingTimeInterval(60))
         #expect(store.deadline == nil)
         #expect(store.activeIDs.isEmpty)
+        #expect(coordinator.activeApps.isEmpty)
         #expect(!coordinator.isActive)
+    }
+
+    @Test("Adding during a running block enforces immediately and survives relaunch")
+    func additionJoinsRunningBlock() throws {
+        let domain = "MacLockAppBlockTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: domain))
+        defer { defaults.removePersistentDomain(forName: domain) }
+        let original = BlockedApp(bundleIdentifier: "com.example.first", name: "First")
+        let appURL = try makeApplication(bundleID: "com.example.second", name: "Second")
+        defer { try? FileManager.default.removeItem(at: appURL.deletingLastPathComponent()) }
+        let store = UserDefaultsAppBlockStateStore(defaults: defaults)
+        store.saveSelection([original])
+        let terminator = RecordingTerminator()
+        let coordinator = AppBlockCoordinator(store: store, terminator: terminator, registrar: NoopRegistrar())
+
+        try coordinator.start(duration: 60, now: now)
+        let duringBlock = now.addingTimeInterval(15)
+        try coordinator.addApplication(at: appURL, now: duringBlock)
+        try coordinator.addApplication(at: appURL, now: duringBlock)
+        #expect(terminator.calls == [[original.id], [original.id, "com.example.second"]])
+        #expect(store.loadDeadline() == now.addingTimeInterval(60))
+        #expect(coordinator.removeApplication(bundleIdentifier: "com.example.second", now: duringBlock))
+        #expect(store.loadSelection() == [original])
+
+        let resumed = AppBlockCoordinator(store: store, terminator: terminator, registrar: NoopRegistrar())
+        resumed.restore(now: duringBlock)
+        #expect(resumed.activeApps.map(\.name) == ["First", "Second"])
+        #expect(terminator.calls.last == [original.id, "com.example.second"])
+        resumed.enforce(now: now.addingTimeInterval(60))
+        #expect(store.loadActiveIDs().isEmpty)
+        #expect(store.loadActiveNames().isEmpty)
+        try resumed.start(duration: 60, now: now.addingTimeInterval(60))
+        #expect(terminator.calls.last == [original.id])
+    }
+
+    @Test("Adding before a scheduled block starts or after it ends applies only to future locks")
+    func additionRespectsBlockBoundaries() throws {
+        let original = BlockedApp(bundleIdentifier: "com.example.first", name: "First")
+        let appURL = try makeApplication(bundleID: "com.example.second", name: "Second")
+        defer { try? FileManager.default.removeItem(at: appURL.deletingLastPathComponent()) }
+        let start = now.addingTimeInterval(60)
+        let end = start.addingTimeInterval(60)
+        let store = MemoryAppBlockStore(selection: [original])
+        let terminator = RecordingTerminator()
+        let coordinator = AppBlockCoordinator(store: store, terminator: terminator, registrar: NoopRegistrar())
+
+        try coordinator.schedule(startAt: start, duration: 60, now: now)
+        try coordinator.addApplication(at: appURL, now: start.addingTimeInterval(-1))
+        #expect(terminator.calls.isEmpty)
+        #expect(store.activeIDs == [original.id])
+        #expect(!coordinator.removeApplication(bundleIdentifier: "com.example.second", now: now))
+
+        try coordinator.addApplication(at: appURL, now: start)
+        #expect(terminator.calls == [[original.id, "com.example.second"]])
+        #expect(!coordinator.removeApplication(bundleIdentifier: "com.example.second", now: end))
+        let calls = terminator.calls
+        try coordinator.addApplication(at: appURL, now: end)
+        #expect(terminator.calls == calls)
+        coordinator.enforce(now: end)
+        #expect(coordinator.activeApps.isEmpty)
+        #expect(store.selection.map(\.name) == ["First", "Second"])
     }
 
     @Test("A scheduled block waits for its start, resumes, and expires")

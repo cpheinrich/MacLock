@@ -75,7 +75,12 @@ struct ContentView: View {
                 #if APP_STORE
                 macSection
                 #else
-                if lockMode == 0 { macSection } else { appSection }
+                if lockMode == 0 {
+                    macSection
+                } else {
+                    appSection
+                    BlockedApplicationsView(coordinator: appBlockCoordinator, addApplication: chooseApplication)
+                }
                 #endif
                 if !scheduleStore.active().isEmpty {
                     remoteScheduleCard
@@ -208,20 +213,6 @@ struct ContentView: View {
                         .font(.callout)
                         .foregroundStyle(.orange)
                 }
-                Text("Choose apps to close during a timed block on this Mac.")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                ForEach(appBlockCoordinator.selection) { app in
-                    HStack {
-                        Text(app.name)
-                        Spacer()
-                        Button("Remove") {
-                            appBlockCoordinator.removeApplication(bundleIdentifier: app.bundleIdentifier)
-                        }
-                        .accessibilityLabel("Remove \(app.name)")
-                    }
-                }
-                Button("Add Application…") { chooseApplication() }
                 if !appBlockCoordinator.isActive {
                     HStack(spacing: 8) {
                         ForEach(macPresets, id: \.self) { minutes in
@@ -244,8 +235,7 @@ struct ContentView: View {
                     .buttonStyle(.borderedProminent)
                     .disabled(appBlockCoordinator.selection.isEmpty || selectedMacDuration == nil)
                     Divider()
-                    Text("Or block later").font(.headline)
-                    Text("Delay before block starts").font(.callout)
+                    Text("Or lock after a delay").font(.headline)
                     durationFields(days: nil, hours: $macDelayHoursText, minutes: $macDelayMinutesText)
                     deadlineRow(
                         label: "Block starts",
@@ -263,9 +253,6 @@ struct ContentView: View {
                     .disabled(appBlockCoordinator.selection.isEmpty || selectedMacDuration == nil
                         || selectedMacDelay == nil)
                 }
-                Text("The saved list can be edited anytime. Removing an app does not change a block already running.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
             }
             .padding(8)
         } label: {
@@ -367,10 +354,8 @@ struct ContentView: View {
                         || selectedMacDuration == nil || !hasMacTargets)
 
                 Divider()
-                Text("Or lock later")
+                Text("Or lock after a delay")
                     .font(.headline)
-                Text("Delay before lock starts")
-                    .font(.callout)
                 durationFields(days: nil, hours: $macDelayHoursText, minutes: $macDelayMinutesText)
                 deadlineRow(
                     label: "Locks",

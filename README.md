@@ -32,8 +32,8 @@ The published version:
 - starts with only This Mac selected for a Mac lock.
 - lets you save a list of selected apps, then block those apps for 1 minute to 24 hours
   now or after a delay of up to 24 hours, while the rest of the Mac remains usable;
-- keeps a selected-app block across app relaunches and closes matching apps while the
-  block is active; removing an app from the saved list affects future blocks only.
+- keeps selected-app blocks across relaunches, immediately applies an active block to newly
+  added apps, and defers removing a blocked app until the timer ends.
 
 Quitting or Force Quitting MacLock during an active deadline causes its launchd guardian to relaunch
 it and resume enforcement. Safe Mode, another administrator account, disabling the background item,
@@ -60,7 +60,7 @@ Settings → Privacy & Security → Accessibility**.
 Also allow MacLock under **System Settings → General → Login Items & Extensions** if macOS asks;
 the background guardian is what restores an active lock after Quit or Force Quit.
 Choose a duration and confirm **Lock Mac Now**.
-For a delayed Mac lock, choose its duration and the delay under **Or lock later**, then confirm
+For a delayed Mac lock, choose its duration and the delay under **Or lock after a delay**, then confirm
 **Schedule Mac Lock**. The confirmation shows the exact start and end times. Before the edit cutoff,
 the scheduled card offers **Edit schedule** and **Cancel schedule**. Once the start is 30 minutes
 away, those controls disappear and the lock begins automatically at the selected time.
@@ -72,8 +72,11 @@ for newly opened matches during the window. Save work in those apps first: closi
 may discard unsaved changes. A newly opened app may appear briefly before it closes.
 If macOS keeps an app running after repeated close attempts, MacLock shows a warning
 and continues trying until the deadline.
-The saved list can be edited or cleared; an active block keeps its confirmed list until
-its deadline. A scheduled app block can be cancelled before it starts. App blocking is
+The **Blocked applications** table stays below the timer. During an active block, adding an app
+closes it immediately and keeps it blocked until the same deadline. Removing an app takes it out
+of future blocks. The table keeps it visible until the committed block ends. Edits while waiting
+for a scheduled block apply to future blocks. You can cancel a scheduled block before it starts.
+App blocking is
 available in the notarized direct-download build, not a future Mac App Store build.
 
 If you accidentally start a block, follow the recovery FAQ at
