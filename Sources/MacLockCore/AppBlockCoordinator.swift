@@ -40,10 +40,17 @@ public protocol AppBlockStateStoring: AnyObject {
     func saveSelection(_ apps: [BlockedApp])
     func loadActiveIDs() -> [String]
     func saveActiveIDs(_ ids: [String])
+    func loadActiveNames() -> [String: String]
+    func saveActiveNames(_ names: [String: String])
     func loadDeadline() -> Date?
     func saveDeadline(_ deadline: Date?)
     func loadScheduledStart() -> Date?
     func saveScheduledStart(_ start: Date?)
+}
+
+public extension AppBlockStateStoring {
+    func loadActiveNames() -> [String: String] { [:] }
+    func saveActiveNames(_ names: [String: String]) {}
 }
 
 public final class UserDefaultsAppBlockStateStore: AppBlockStateStoring {
@@ -67,6 +74,14 @@ public final class UserDefaultsAppBlockStateStore: AppBlockStateStoring {
     public func saveActiveIDs(_ ids: [String]) {
         if ids.isEmpty { defaults.removeObject(forKey: "appBlock.activeIDs") }
         else { defaults.set(ids, forKey: "appBlock.activeIDs") }
+    }
+
+    public func loadActiveNames() -> [String: String] {
+        defaults.dictionary(forKey: "appBlock.activeNames") as? [String: String] ?? [:]
+    }
+
+    public func saveActiveNames(_ names: [String: String]) {
+        defaults.set(names.isEmpty ? nil : names, forKey: "appBlock.activeNames")
     }
 
     public func loadDeadline() -> Date? {
@@ -121,6 +136,7 @@ public final class SystemAppProcessTerminator: AppProcessTerminating {
 @MainActor
 public final class AppBlockCoordinator: ObservableObject {
     @Published public private(set) var selection: [BlockedApp] = []
+    @Published public private(set) var activeApps: [BlockedApp] = []
     @Published public private(set) var deadline: Date?
     @Published public private(set) var scheduledStart: Date?
     @Published public private(set) var remaining: TimeInterval = 0
@@ -131,7 +147,6 @@ public final class AppBlockCoordinator: ObservableObject {
     private let store: AppBlockStateStoring
     private let terminator: AppProcessTerminating
     private let registrar: LoginItemRegistering
-    private var activeIDs: Set<String> = []
     private var timer: Timer?
     private var terminationFailureSince: Date?
     private var registrationErrorMessage: String?
@@ -147,7 +162,7 @@ public final class AppBlockCoordinator: ObservableObject {
         selection = store.loadSelection()
     }
 
-    public func addApplication(at url: URL) throws {
+    public func addApplication(at url: URL, now: Date = Date()) throws {
         guard url.pathExtension.lowercased() == "app",
               let bundle = Bundle(url: url),
               let id = bundle.bundleIdentifier, !id.isEmpty else {
@@ -156,18 +171,34 @@ public final class AppBlockCoordinator: ObservableObject {
         guard id != ActiveLockState.appBundleIdentifier else {
             throw AppBlockError.cannotBlockMacLock
         }
-        guard !selection.contains(where: { $0.bundleIdentifier == id }) else { return }
+        let isSaved = selection.contains { $0.id == id }
+        let joinsActiveBlock = deadline.map { $0 > now } == true
+            && (scheduledStart ?? now) <= now
+            && !activeApps.contains(where: { $0.id == id })
+        guard !isSaved || joinsActiveBlock else { return }
         let name = (bundle.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String)
             ?? (bundle.object(forInfoDictionaryKey: "CFBundleName") as? String)
             ?? url.deletingPathExtension().lastPathComponent
-        selection.append(BlockedApp(bundleIdentifier: id, name: name))
-        store.saveSelection(selection)
+        let app = BlockedApp(bundleIdentifier: id, name: name)
+        if joinsActiveBlock {
+            activeApps.append(app)
+            persistActiveApps()
+        }
+        if !isSaved {
+            selection.append(app)
+            store.saveSelection(selection)
+        }
+        if joinsActiveBlock { enforce(now: now) }
     }
 
-    public func removeApplication(bundleIdentifier: String) {
-        selection.removeAll { $0.bundleIdentifier == bundleIdentifier }
+    /// Returns whether the app remains blocked until the current deadline.
+    @discardableResult
+    public func removeApplication(bundleIdentifier: String, now: Date = Date()) -> Bool {
+        guard selection.contains(where: { $0.id == bundleIdentifier }) else { return false }
+        selection.removeAll { $0.id == bundleIdentifier }
         store.saveSelection(selection)
-        // The active block uses its committed snapshot until the deadline.
+        return deadline.map { $0 > now } == true
+            && activeApps.contains { $0.id == bundleIdentifier }
     }
 
     public func start(duration: TimeInterval, now: Date = Date()) throws {
@@ -195,19 +226,18 @@ public final class AppBlockCoordinator: ObservableObject {
         guard !isActive else { throw AppBlockError.alreadyActive }
         guard !selection.isEmpty else { throw AppBlockError.noSelection }
         let end = try LockDeadline(startingAt: start, duration: duration).date
-        let ids = Set(selection.map(\.bundleIdentifier))
-            .subtracting([ActiveLockState.appBundleIdentifier])
-        guard !ids.isEmpty else { throw AppBlockError.noSelection }
+        let selectedApps = selection.filter { $0.id != ActiveLockState.appBundleIdentifier }
+        guard !selectedApps.isEmpty else { throw AppBlockError.noSelection }
 
         do { try registrar.registerIfNeeded(); registrationErrorMessage = nil }
         catch { registrationErrorMessage = error.localizedDescription }
         errorMessage = registrationErrorMessage
-        activeIDs = ids
+        activeApps = selectedApps
         deadline = end
         scheduledStart = start > now ? start : nil
         untilStart = max(0, start.timeIntervalSince(now))
         remaining = end.timeIntervalSince(now)
-        store.saveActiveIDs(ids.sorted())
+        persistActiveApps()
         store.saveScheduledStart(scheduledStart)
         store.saveDeadline(end)
         startTimer()
@@ -227,7 +257,13 @@ public final class AppBlockCoordinator: ObservableObject {
         let ids = Set(store.loadActiveIDs())
             .subtracting([ActiveLockState.appBundleIdentifier])
         guard !ids.isEmpty else { finish(); return }
-        activeIDs = ids
+        let savedNames = store.loadActiveNames()
+        activeApps = ids.sorted().map { id in
+            BlockedApp(
+                bundleIdentifier: id,
+                name: savedNames[id] ?? selection.first { $0.id == id }?.name ?? id
+            )
+        }
         deadline = persisted
         scheduledStart = store.loadScheduledStart().flatMap { $0 < persisted ? $0 : nil }
         untilStart = max(0, (scheduledStart ?? now).timeIntervalSince(now))
@@ -246,7 +282,7 @@ public final class AppBlockCoordinator: ObservableObject {
         guard remaining > 0 else { finish(); return }
         untilStart = max(0, (scheduledStart ?? now).timeIntervalSince(now))
         guard untilStart == 0 else { return }
-        let stillRunning = terminator.terminateApplications(bundleIDs: activeIDs)
+        let stillRunning = terminator.terminateApplications(bundleIDs: Set(activeApps.map(\.id)))
         if stillRunning.isEmpty {
             terminationFailureSince = nil
             errorMessage = registrationErrorMessage
@@ -267,6 +303,12 @@ public final class AppBlockCoordinator: ObservableObject {
         if let timer { RunLoop.main.add(timer, forMode: .common) }
     }
 
+    private func persistActiveApps() {
+        let names = Dictionary(activeApps.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
+        store.saveActiveIDs(names.keys.sorted())
+        store.saveActiveNames(names)
+    }
+
     private func finish() {
         timer?.invalidate()
         timer = nil
@@ -274,12 +316,12 @@ public final class AppBlockCoordinator: ObservableObject {
         scheduledStart = nil
         remaining = 0
         untilStart = 0
-        activeIDs = []
+        activeApps = []
         terminationFailureSince = nil
         registrationErrorMessage = nil
         errorMessage = nil
         store.saveDeadline(nil)
         store.saveScheduledStart(nil)
-        store.saveActiveIDs([])
+        persistActiveApps()
     }
 }

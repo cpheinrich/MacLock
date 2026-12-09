@@ -48,17 +48,33 @@ base64 < DeveloperID.p12 | tr -d '\n'
 base64 < AuthKey_KEYID.p8 | tr -d '\n'
 ```
 
-## Publish a release
+## Release runbook
 
-1. Update `CFBundleShortVersionString` and `CFBundleVersion` in `Resources/Info.plist` through a
-   reviewed pull request.
-2. Merge that pull request to `main` with all required checks passing.
-3. Run the **Release** workflow from `main` and enter the exact semantic version without `v`.
+1. Bump `CFBundleShortVersionString` and increment `CFBundleVersion` in `Resources/Info.plist`.
+   Run `make test`, `./scripts/test-release-tools.sh`, and
+   `./scripts/verify-release-version.sh <version>`. Open a MacLock PR and merge after independent
+   review and required checks pass.
+2. From the merged `main`, dispatch the workflow with the exact version, without the `v` prefix.
 
-The workflow runs Morpheus release preflight, checks out the exact reviewed `main` commit, verifies
-the version, runs tests, imports the certificate into a temporary keychain, builds and notarizes the
-DMG, validates its Gatekeeper acceptance, and creates `v<version>` with both the DMG and its SHA-256
-checksum.
+   ```sh
+   maclock_version=0.5.2  # Set this to the version in the merged Info.plist.
+   gh workflow run Release --repo cpheinrich/MacLock --ref main -f version="$maclock_version"
+   ```
+
+   Follow the exact run to success. The workflow checks out the reviewed commit admitted by
+   Morpheus preflight and publishes the notarized DMG and its SHA-256 checksum under `v<version>`.
+3. Download the DMG and checksum from that release without GitHub authentication. Run
+   `shasum -a 256 -c MacLock-<version>.dmg.sha256`, then
+   `xcrun stapler validate MacLock-<version>.dmg` and
+   `spctl --assess --type open --context context:primary-signature --verbose=2 MacLock-<version>.dmg`.
+   Verify the tag points at the reviewed merge. Keep the existing website download live if any
+   check fails.
+4. In `cpheinrich/morpheus-enterprises`, update the pinned `version` in
+   `apps/web/app/apps/maclock/page.tsx` and the DMG and checksum expectations in its
+   `page.test.tsx`. Run
+   `pnpm --dir apps/web exec vitest run app/apps/maclock/page.test.tsx`. Merge the reviewed
+   website PR after checks pass, then verify the **Download** and **SHA-256 checksum** links
+   on [mor.llc/apps/maclock](https://mor.llc/apps/maclock) resolve to the new release.
 
 For a trusted local release test, store notarization credentials in a keychain profile and run:
 
