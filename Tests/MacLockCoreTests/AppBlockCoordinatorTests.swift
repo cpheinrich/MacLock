@@ -104,10 +104,14 @@ struct AppBlockCoordinatorTests {
         try coordinator.addApplication(at: appURL, now: start.addingTimeInterval(-1))
         #expect(terminator.calls.isEmpty)
         #expect(store.activeIDs == [original.id])
-        #expect(!coordinator.removeApplication(bundleIdentifier: "com.example.second", now: now))
+        #expect(store.selection.map(\.name) == ["First", "Second"])
 
+        coordinator.enforce(now: start)
+        #expect(terminator.calls == [[original.id]])
         try coordinator.addApplication(at: appURL, now: start)
-        #expect(terminator.calls == [[original.id, "com.example.second"]])
+        #expect(terminator.calls == [[original.id], [original.id, "com.example.second"]])
+        #expect(store.deadline == end)
+        #expect(store.selection.map(\.name) == ["First", "Second"])
         #expect(!coordinator.removeApplication(bundleIdentifier: "com.example.second", now: end))
         let calls = terminator.calls
         try coordinator.addApplication(at: appURL, now: end)

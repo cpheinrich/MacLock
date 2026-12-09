@@ -22,7 +22,10 @@ struct BlockedApplicationsView: View {
                 } else {
                     Table(apps) {
                         TableColumn("Application") { app in
-                            BlockedApplicationLabel(app: app)
+                            BlockedApplicationLabel(
+                                app: app,
+                                isForFutureLocks: coordinator.isActive && !activeIDs.contains(app.id)
+                            )
                         }
                         TableColumn("Action") { app in
                             if savedIDs.contains(app.id) {
@@ -59,6 +62,7 @@ struct BlockedApplicationsView: View {
 
 private struct BlockedApplicationLabel: View {
     let app: BlockedApp
+    let isForFutureLocks: Bool
 
     @State private var applicationURL: URL?
     @State private var icon: NSImage?
@@ -75,6 +79,11 @@ private struct BlockedApplicationLabel: View {
             .frame(width: 18, height: 18)
             .accessibilityHidden(true)
             Text(applicationName)
+            if isForFutureLocks {
+                Text("Future locks only")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
         }
         .task(id: app.id) {
             applicationURL = NSWorkspace.shared.urlForApplication(withBundleIdentifier: app.id)

@@ -263,6 +263,7 @@ struct ContentView: View {
 
     private func chooseApplication() {
         let panel = NSOpenPanel()
+        panel.message = "If a selected-app lock is running when you add an app, MacLock will close it immediately. Save your work first."
         panel.allowedContentTypes = [.applicationBundle]
         panel.allowsMultipleSelection = true
         panel.canChooseDirectories = false

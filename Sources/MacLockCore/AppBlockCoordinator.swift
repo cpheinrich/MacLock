@@ -171,20 +171,23 @@ public final class AppBlockCoordinator: ObservableObject {
         guard id != ActiveLockState.appBundleIdentifier else {
             throw AppBlockError.cannotBlockMacLock
         }
-        guard !selection.contains(where: { $0.bundleIdentifier == id }) else { return }
+        let isSaved = selection.contains { $0.id == id }
+        let joinsActiveBlock = deadline.map { $0 > now } == true
+            && (scheduledStart ?? now) <= now
+            && !activeApps.contains(where: { $0.id == id })
+        guard !isSaved || joinsActiveBlock else { return }
         let name = (bundle.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String)
             ?? (bundle.object(forInfoDictionaryKey: "CFBundleName") as? String)
             ?? url.deletingPathExtension().lastPathComponent
         let app = BlockedApp(bundleIdentifier: id, name: name)
-        let joinsActiveBlock = deadline.map { $0 > now } == true
-            && (scheduledStart ?? now) <= now
-            && !activeApps.contains(where: { $0.id == id })
         if joinsActiveBlock {
             activeApps.append(app)
             persistActiveApps()
         }
-        selection.append(app)
-        store.saveSelection(selection)
+        if !isSaved {
+            selection.append(app)
+            store.saveSelection(selection)
+        }
         if joinsActiveBlock { enforce(now: now) }
     }
 

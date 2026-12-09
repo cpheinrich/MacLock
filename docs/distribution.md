@@ -65,8 +65,10 @@ base64 < AuthKey_KEYID.p8 | tr -d '\n'
    Morpheus preflight and publishes the notarized DMG and its SHA-256 checksum under `v<version>`.
 3. Download the DMG and checksum from that release without GitHub authentication. Run
    `shasum -a 256 -c MacLock-<version>.dmg.sha256`, then
-   `xcrun stapler validate MacLock-<version>.dmg`. Verify the tag points at the reviewed merge
-   and the DMG passes Gatekeeper. Keep the existing website download live if any check fails.
+   `xcrun stapler validate MacLock-<version>.dmg` and
+   `spctl --assess --type open --context context:primary-signature --verbose=2 MacLock-<version>.dmg`.
+   Verify the tag points at the reviewed merge. Keep the existing website download live if any
+   check fails.
 4. In `cpheinrich/morpheus-enterprises`, update the pinned `version` in
    `apps/web/app/apps/maclock/page.tsx` and the DMG and checksum expectations in its
    `page.test.tsx`. Run

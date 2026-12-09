@@ -75,9 +75,9 @@ and continues trying until the deadline.
 The **Blocked applications** table stays below the timer. During an active block, adding an app
 closes it immediately and keeps it blocked until the same deadline. Removing an app takes it out
 of future blocks. The table keeps it visible until the committed block ends. Edits while waiting
-for a scheduled block apply to future blocks. You can cancel a scheduled block before it starts.
-App blocking is
-available in the notarized direct-download build, not a future Mac App Store build.
+for a scheduled block apply to future blocks. Once the block starts, choose the app again to
+apply the running lock. You can cancel a scheduled block before it starts. App blocking is
+available in the notarized direct-download build.
 
 If you accidentally start a block, follow the recovery FAQ at
 [mor.llc/apps/maclock](https://mor.llc/apps/maclock): boot in Safe Mode, then clear
