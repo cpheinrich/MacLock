@@ -14,7 +14,7 @@ struct BlockedApplicationsView: View {
         let savedIDs = Set(coordinator.selection.map(\.id))
         let apps = coordinator.activeApps + coordinator.selection.filter { !activeIDs.contains($0.id) }
 
-        GroupBox("Blocked applications") {
+        GroupBox {
             VStack(alignment: .leading, spacing: 12) {
                 if apps.isEmpty {
                     Text("No applications selected")
@@ -51,6 +51,10 @@ struct BlockedApplicationsView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(8)
+        } label: {
+            Text("Blocked applications")
+                .font(.system(size: 24, weight: .semibold))
+                .accessibilityAddTraits(.isHeader)
         }
         .alert("Removal takes effect when the current lock ends", isPresented: $showingDeferredRemoval) {
             Button("OK", role: .cancel) {}

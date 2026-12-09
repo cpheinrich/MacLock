@@ -65,7 +65,7 @@ For a delayed Mac lock, choose its duration and the delay under **Or lock after 
 the scheduled card offers **Edit schedule** and **Cancel schedule**. Once the start is 30 minutes
 away, those controls disappear and the lock begins automatically at the selected time.
 
-For an app-only boundary, choose **Selected apps** at the top of the window. Add one or
+For an app-only boundary, choose **Selected apps** in the mode picker. Add one or
 more installed apps, choose a duration, then block them now or schedule a later start.
 MacLock matches their bundle identifiers, closes already running matches, and checks
 for newly opened matches during the window. Save work in those apps first: closing them

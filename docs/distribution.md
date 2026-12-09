@@ -23,30 +23,11 @@ MacLock once under **System Settings → Privacy & Security → Accessibility**.
 1. In Apple Developer Certificates, Identifiers & Profiles, create a **Developer ID Application**
    certificate from a CSR generated on a trusted Mac.
 2. Install the returned certificate into the login keychain, preserving its private key.
-3. Export that certificate and private key as a password-protected PKCS#12 (`.p12`) file.
-4. Use a **team** App Store Connect API key that can access `notarytool`. Individual API keys do not
-   support notarization.
+3. Use `xcrun notarytool store-credentials` to store a **team** App Store Connect API key in a
+   local Keychain profile. Use an existing validated profile if one is already set up.
 
-Never commit the certificate, private key, API key, passwords, or their base64 forms.
-
-## GitHub secrets
-
-Configure these Actions secrets on `cpheinrich/MacLock`:
-
-| Secret | Value |
-|---|---|
-| `MACOS_CERTIFICATE_P12` | Base64 of the exported Developer ID `.p12` |
-| `MACOS_CERTIFICATE_PASSWORD` | Password used when exporting the `.p12` |
-| `APPLE_API_KEY_P8` | Base64 of the team App Store Connect `.p8` key |
-| `APPLE_API_KEY_ID` | App Store Connect API key ID |
-| `APPLE_API_ISSUER_ID` | App Store Connect issuer ID |
-
-On macOS, encode files without line wrapping:
-
-```sh
-base64 < DeveloperID.p12 | tr -d '\n'
-base64 < AuthKey_KEYID.p8 | tr -d '\n'
-```
+Keep signing and notarization credentials on the release Mac. GitHub Actions verifies the
+reviewed source, and GitHub Releases receives the DMG and checksum.
 
 ## Release runbook
 
@@ -54,16 +35,34 @@ base64 < AuthKey_KEYID.p8 | tr -d '\n'
    Run `make test`, `./scripts/test-release-tools.sh`, and
    `./scripts/verify-release-version.sh <version>`. Open a MacLock PR and merge after independent
    review and required checks pass.
-2. From the merged `main`, dispatch the workflow with the exact version, without the `v` prefix.
+2. Dispatch release preflight from the merged `main` and wait for it to pass.
 
    ```sh
-   maclock_version=0.5.2  # Set this to the version in the merged Info.plist.
-   gh workflow run Release --repo cpheinrich/MacLock --ref main -f version="$maclock_version"
+   gh workflow run release.yml --repo cpheinrich/MacLock --ref main
    ```
 
-   Follow the exact run to success. The workflow checks out the reviewed commit admitted by
-   Morpheus preflight and publishes the notarized DMG and its SHA-256 checksum under `v<version>`.
-3. Download the DMG and checksum from that release without GitHub authentication. Run
+   Use the returned run ID with `gh run watch --repo cpheinrich/MacLock RUN_ID --exit-status`.
+   In a clean checkout of that run's `headSha`, confirm it matches the reviewed merge and current
+   remote `main`. On the release Mac, use the installed Developer ID Application identity
+   and local notary profile:
+
+   ```sh
+   MACLOCK_SIGNING_IDENTITY="Developer ID Application: …" \
+   MACLOCK_NOTARY_PROFILE="maclock-notary" \
+   make release-dmg
+   ```
+
+3. Set `maclock_version` to the version from the merged Info.plist, without the `v` prefix, and
+   `maclock_commit` to the verified preflight SHA. Confirm that the tag is unused or already
+   points to that commit. Publish the DMG and checksum:
+
+   ```sh
+   gh release create "v$maclock_version" \
+     "dist/MacLock-$maclock_version.dmg" "dist/MacLock-$maclock_version.dmg.sha256" \
+     --repo cpheinrich/MacLock --target "$maclock_commit" --title "MacLock $maclock_version"
+   ```
+
+   Download the DMG and checksum from that release without GitHub authentication. Run
    `shasum -a 256 -c MacLock-<version>.dmg.sha256`, then
    `xcrun stapler validate MacLock-<version>.dmg` and
    `spctl --assess --type open --context context:primary-signature --verbose=2 MacLock-<version>.dmg`.
@@ -75,11 +74,3 @@ base64 < AuthKey_KEYID.p8 | tr -d '\n'
    `pnpm --dir apps/web exec vitest run app/apps/maclock/page.test.tsx`. Merge the reviewed
    website PR after checks pass, then verify the **Download** and **SHA-256 checksum** links
    on [mor.llc/apps/maclock](https://mor.llc/apps/maclock) resolve to the new release.
-
-For a trusted local release test, store notarization credentials in a keychain profile and run:
-
-```sh
-MACLOCK_SIGNING_IDENTITY="Developer ID Application: …" \
-MACLOCK_NOTARY_PROFILE="maclock-notary" \
-make release-dmg
-```
