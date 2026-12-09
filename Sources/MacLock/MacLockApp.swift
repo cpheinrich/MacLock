@@ -25,13 +25,23 @@ struct MacLockApp: App {
                 deviceStore: appDelegate.deviceStore,
                 scheduleStore: appDelegate.scheduleStore
             )
+            .safeAreaInset(edge: .top) {
+                if let warning = appDelegate.guardianWarning {
+                    Label(warning, systemImage: "exclamationmark.triangle")
+                        .font(.callout)
+                        .padding(12)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(.regularMaterial)
+                }
+            }
         }
         .windowResizability(.contentSize)
     }
 }
 
 @MainActor
-final class AppDelegate: NSObject, NSApplicationDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
+    @Published private(set) var guardianWarning: String?
     let features = FeatureConfiguration.current
     let coordinator = LockCoordinator()
     let appBlockCoordinator = AppBlockCoordinator()
@@ -53,7 +63,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             TorFeatureMigration.disable()
             #endif
         }
-        try? SystemLoginItemRegistrar().registerIfNeeded()
+        Task {
+            do {
+                try await SystemLoginItemRegistrar().prepareOnLaunch()
+                guardianWarning = nil
+            } catch {
+                guardianWarning = "MacLock could not prepare its background helper. Keep MacLock open during a timer. \(error.localizedDescription)"
+            }
+        }
         inbox.processPending(mac: coordinator, tor: torCoordinator, torEnabled: features.torBlocking)
         inboxTimer = Timer.scheduledTimer(withTimeInterval: 0.2, repeats: true) { [weak self] _ in
             Task { @MainActor in

@@ -15,11 +15,12 @@ public protocol SleepPreventing: AnyObject {
 }
 
 public protocol LoginItemRegistering: AnyObject {
-    func registerIfNeeded() throws
+    @MainActor func registerIfNeeded() throws
 }
 
 enum LoginItemRegistrationAction: Equatable {
     case skip
+    case refresh
     case register
     case requiresApproval
 }
@@ -29,6 +30,7 @@ public enum SystemServiceError: LocalizedError {
     case unableToCreateKeyboardEvent
     case unableToPreventSleep(IOReturn)
     case loginItemRequiresApproval
+    case guardianUpdating
 
     public var errorDescription: String? {
         switch self {
@@ -40,6 +42,8 @@ public enum SystemServiceError: LocalizedError {
             "MacLock could not keep the Mac awake (IOKit error \(code))."
         case .loginItemRequiresApproval:
             "Approve MacLock under System Settings → General → Login Items, then try again."
+        case .guardianUpdating:
+            "MacLock is updating its background helper. Try again in a moment."
         }
     }
 }
@@ -112,35 +116,81 @@ public final class SystemSleepPreventer: SleepPreventing {
 public final class SystemLoginItemRegistrar: LoginItemRegistering {
     public static let guardianPlistName = "com.cpheinrich.MacLock.Guardian.plist"
 
+    private static let buildKey = "guardianRegisteredBuild"
+    @MainActor private static var refreshing = false
+
     public init() {}
 
+    @MainActor
     public func registerIfNeeded() throws {
-        try register(SMAppService.agent(plistName: Self.guardianPlistName))
+        guard !Self.refreshing else { throw SystemServiceError.guardianUpdating }
+        let service = SMAppService.agent(plistName: Self.guardianPlistName)
+        switch Self.registrationAction(for: service.status) {
+        case .skip, .refresh:
+            return
+        case .register:
+            try service.register()
+            if let build { UserDefaults.standard.set(build, forKey: Self.buildKey) }
+        case .requiresApproval:
+            throw SystemServiceError.loginItemRequiresApproval
+        }
     }
 
-    static func registrationAction(for status: SMAppService.Status) -> LoginItemRegistrationAction {
+    @MainActor
+    public func prepareOnLaunch() async throws {
+        let service = SMAppService.agent(plistName: Self.guardianPlistName)
+        let defaults = UserDefaults.standard
+        guard let build, Self.registrationAction(
+            for: service.status, currentBuild: build, registeredBuild: defaults.string(forKey: Self.buildKey)
+        ) == .refresh else {
+            try registerIfNeeded()
+            return
+        }
+        guard !Self.refreshing else { throw SystemServiceError.guardianUpdating }
+
+        Self.refreshing = true
+        defer { Self.refreshing = false }
+        // Wait for ServiceManagement to reap the old launch agent before registering it again.
+        try await Self.refreshGuardian(
+            unregister: { try await service.unregister() },
+            register: { try service.register() },
+            recordBuild: { defaults.set(build, forKey: Self.buildKey) }
+        )
+    }
+
+    @MainActor
+    static func refreshGuardian(
+        unregister: @MainActor () async throws -> Void,
+        register: @MainActor () throws -> Void,
+        recordBuild: @MainActor () -> Void
+    ) async throws {
+        try await unregister()
+        try register()
+        recordBuild()
+    }
+
+    private var build: String? {
+        #if APP_STORE
+        nil
+        #else
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String
+        #endif
+    }
+
+    static func registrationAction(
+        for status: SMAppService.Status,
+        currentBuild: String? = nil,
+        registeredBuild: String? = nil
+    ) -> LoginItemRegistrationAction {
         switch status {
         case .enabled:
-            .skip
+            currentBuild != nil && currentBuild != registeredBuild ? .refresh : .skip
         case .notRegistered, .notFound:
             .register
         case .requiresApproval:
             .requiresApproval
         @unknown default:
             .requiresApproval
-        }
-    }
-
-    private func register(_ service: SMAppService) throws {
-        switch Self.registrationAction(for: service.status) {
-        case .skip:
-            return
-        case .register:
-            // A bundled service that Background Task Management has never recorded is reported
-            // as notFound. Registration creates that record and makes its status meaningful.
-            try service.register()
-        case .requiresApproval:
-            throw SystemServiceError.loginItemRequiresApproval
         }
     }
 }
