@@ -60,17 +60,13 @@ struct ContentView: View {
             VStack(alignment: .leading, spacing: 22) {
                 header
                 #if !APP_STORE
-                Picker("Block", selection: $lockMode) {
-                    Text("Entire Mac").tag(0)
-                    Text("Selected apps").tag(1)
-                }
-                .pickerStyle(.segmented)
-                .onAppear {
-                    if appBlockCoordinator.isActive { lockMode = 1 }
-                }
-                .onChange(of: appBlockCoordinator.isActive) { _, active in
-                    if active { lockMode = 1 }
-                }
+                LockModePicker(selection: $lockMode)
+                    .onAppear {
+                        if appBlockCoordinator.isActive { lockMode = 1 }
+                    }
+                    .onChange(of: appBlockCoordinator.isActive) { _, active in
+                        if active { lockMode = 1 }
+                    }
                 #endif
                 #if APP_STORE
                 macSection
@@ -255,9 +251,6 @@ struct ContentView: View {
                 }
             }
             .padding(8)
-        } label: {
-            Label("Selected apps", systemImage: "app.badge")
-                .font(.headline)
         }
     }
 
@@ -278,7 +271,14 @@ struct ContentView: View {
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 6) {
-            HStack {
+            HStack(spacing: 10) {
+                if let icon = NSApplication.shared.applicationIconImage {
+                    Image(nsImage: icon)
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: 34, height: 34)
+                        .accessibilityHidden(true)
+                }
                 Text("MacLock")
                     .font(.system(size: 34, weight: .semibold, design: .rounded))
                 Spacer()
@@ -376,9 +376,6 @@ struct ContentView: View {
                         || selectedMacDuration == nil || selectedMacDelay == nil || !hasMacTargets)
             }
             .padding(8)
-        } label: {
-            Label("Mac", systemImage: "laptopcomputer")
-                .font(.headline)
         }
     }
 
