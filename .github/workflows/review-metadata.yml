@@ -12,4 +12,4 @@ jobs:
     permissions:
       contents: read
       pull-requests: read
-    uses: cpheinrich/morpheus/.github/workflows/pr-check.yml@main
+    uses: morpheus-enterprises/morpheus-workflows/.github/workflows/pr-check.yml@main

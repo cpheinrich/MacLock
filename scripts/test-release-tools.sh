@@ -3,6 +3,16 @@
 set -eu
 
 project_dir=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+# A public caller cannot resolve reusable workflows in a private repository.
+workflows="$project_dir/.github/workflows"
+shared="morpheus-enterprises/morpheus-workflows/.github/workflows"
+for pair in ci:pm-check ci:pr-check review-metadata:pr-check release:release-preflight; do
+  grep -Fxq "    uses: $shared/${pair#*:}.yml@main" "$workflows/${pair%:*}.yml" || {
+    echo "Missing shared public workflow: $pair" >&2
+    exit 1
+  }
+done
+
 info_plist="$project_dir/Resources/Info.plist"
 version=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$info_plist")
 temporary_plist=$(mktemp "${TMPDIR:-/tmp}/maclock-info.XXXXXX.plist")
