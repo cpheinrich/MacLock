@@ -205,8 +205,15 @@ public final class AppBlockCoordinator: ObservableObject {
         try commit(startAt: now, duration: duration, now: now)
     }
 
-    public func schedule(startAt start: Date, duration: TimeInterval, now: Date = Date()) throws {
-        guard start > now, start.timeIntervalSince(now) <= LockDeadline.maximumDuration else {
+    public func schedule(
+        startAt start: Date,
+        duration: TimeInterval,
+        selectedAt: Date? = nil,
+        now: Date = Date()
+    ) throws {
+        // The confirmation dialog consumes part of the delay selected by the user.
+        let delay = start.timeIntervalSince(selectedAt ?? now)
+        guard start > now, (LockDeadline.minimumDuration...LockDeadline.maximumDuration).contains(delay) else {
             throw AppBlockError.invalidStart
         }
         try commit(startAt: start, duration: duration, now: now)

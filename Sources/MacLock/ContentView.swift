@@ -14,7 +14,7 @@ struct ContentView: View {
     @State private var lockMode = 0
     @State private var showingAppConfirmation = false
     @State private var pendingAppDuration: TimeInterval?
-    @State private var pendingAppStart: Date?
+    @State private var pendingAppSchedule: (selectedAt: Date, start: Date)?
     @State private var lockThisMac = true
     @State private var macDeviceIDs: Set<UUID> = []
     @State private var blockTorHere = true
@@ -158,21 +158,23 @@ struct ContentView: View {
         }
         .alert("Block selected apps?", isPresented: $showingAppConfirmation) {
             Button("Cancel", role: .cancel) {}
-            Button(pendingAppStart == nil ? "Block Apps" : "Schedule Block", role: .destructive) {
+            Button(pendingAppSchedule == nil ? "Block Apps" : "Schedule Block", role: .destructive) {
                 guard let duration = pendingAppDuration else { return }
                 do {
-                    if let start = pendingAppStart {
-                        try appBlockCoordinator.schedule(startAt: start, duration: duration)
+                    if let schedule = pendingAppSchedule {
+                        try appBlockCoordinator.schedule(
+                            startAt: schedule.start, duration: duration, selectedAt: schedule.selectedAt
+                        )
                     } else {
                         try appBlockCoordinator.start(duration: duration)
                     }
                 }
                 catch { startError = error.localizedDescription }
                 pendingAppDuration = nil
-                pendingAppStart = nil
+                pendingAppSchedule = nil
             }
         } message: {
-            Text("Selected apps will close from \((pendingAppStart ?? Date()).formatted(date: .abbreviated, time: .shortened)) until \((pendingAppStart ?? Date()).addingTimeInterval(pendingAppDuration ?? 0).formatted(date: .abbreviated, time: .shortened)). Save work first. Once the block starts, it cannot be cancelled in MacLock.")
+            Text("Selected apps will close from \((pendingAppSchedule?.start ?? Date()).formatted(date: .abbreviated, time: .shortened)) until \((pendingAppSchedule?.start ?? Date()).addingTimeInterval(pendingAppDuration ?? 0).formatted(date: .abbreviated, time: .shortened)). Save work first. Once the block starts, it cannot be cancelled in MacLock.")
         }
     }
 
@@ -221,7 +223,7 @@ struct ContentView: View {
                     )
                     Button("Block Selected Apps Now") {
                         pendingAppDuration = selectedMacDuration
-                        pendingAppStart = nil
+                        pendingAppSchedule = nil
                         startError = nil
                         showingAppConfirmation = true
                     }
@@ -236,8 +238,9 @@ struct ContentView: View {
                         invalidText: "Enter 1 minute to \(LockDeadline.maximumDays) days"
                     )
                     Button("Schedule Selected Apps") {
-                        let start = Date().addingTimeInterval(selectedMacDelay ?? 0)
-                        pendingAppStart = start
+                        guard let delay = selectedMacDelay else { return }
+                        let selectedAt = Date()
+                        pendingAppSchedule = (selectedAt, selectedAt.addingTimeInterval(delay))
                         pendingAppDuration = selectedMacDuration
                         startError = nil
                         showingAppConfirmation = true
