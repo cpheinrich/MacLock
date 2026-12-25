@@ -28,7 +28,7 @@ public enum AppBlockError: LocalizedError, Equatable {
         case .cannotBlockMacLock: "MacLock cannot block itself."
         case .noSelection: "Choose at least one application."
         case .alreadyActive: "The current app block must finish before another begins."
-        case .invalidStart: "Choose a start time in the next 24 hours."
+        case .invalidStart: "Choose a start time in the next \(LockDeadline.maximumDays) days."
         case .noScheduledBlock: "Only a block that has not started can be cancelled."
         case .unavailableInStore: "App blocking is available only in the direct-download edition."
         }
@@ -205,8 +205,15 @@ public final class AppBlockCoordinator: ObservableObject {
         try commit(startAt: now, duration: duration, now: now)
     }
 
-    public func schedule(startAt start: Date, duration: TimeInterval, now: Date = Date()) throws {
-        guard start > now, start.timeIntervalSince(now) <= 24 * 60 * 60 else {
+    public func schedule(
+        startAt start: Date,
+        duration: TimeInterval,
+        selectedAt: Date? = nil,
+        now: Date = Date()
+    ) throws {
+        // The confirmation dialog consumes part of the delay selected by the user.
+        let delay = start.timeIntervalSince(selectedAt ?? now)
+        guard start > now, (LockDeadline.minimumDuration...LockDeadline.maximumDuration).contains(delay) else {
             throw AppBlockError.invalidStart
         }
         try commit(startAt: start, duration: duration, now: now)

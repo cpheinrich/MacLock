@@ -149,6 +149,53 @@ struct AppBlockCoordinatorTests {
         #expect(store.scheduledStart == nil)
     }
 
+    @Test("A selected-app block accepts the maximum delay and duration independently")
+    func multiDayBlock() throws {
+        let store = MemoryAppBlockStore(selection: [
+            BlockedApp(bundleIdentifier: "com.example.notes", name: "Notes")
+        ])
+        let coordinator = AppBlockCoordinator(
+            store: store, terminator: RecordingTerminator(), registrar: NoopRegistrar()
+        )
+        let start = now.addingTimeInterval(2_592_000)
+        try coordinator.schedule(startAt: start, duration: 2_592_000, now: now)
+        #expect(store.scheduledStart == start)
+        #expect(store.deadline == start.addingTimeInterval(2_592_000))
+    }
+
+    @Test("A delay must be at least a minute at selection and still pending at confirmation")
+    func minimumDelayAndConfirmation() throws {
+        let store = MemoryAppBlockStore(selection: [
+            BlockedApp(bundleIdentifier: "com.example.first", name: "First")
+        ])
+        let coordinator = AppBlockCoordinator(
+            store: store, terminator: RecordingTerminator(), registrar: NoopRegistrar()
+        )
+        let start = now.addingTimeInterval(60)
+        #expect(throws: AppBlockError.invalidStart) {
+            try coordinator.schedule(startAt: now.addingTimeInterval(59), duration: 60, now: now)
+        }
+        #expect(throws: AppBlockError.invalidStart) {
+            try coordinator.schedule(startAt: start, duration: 60, selectedAt: now, now: start)
+        }
+        #expect(throws: AppBlockError.invalidStart) {
+            try coordinator.schedule(
+                startAt: now.addingTimeInterval(2_592_001), duration: 60,
+                selectedAt: now, now: now.addingTimeInterval(5)
+            )
+        }
+        #expect(store.scheduledStart == nil)
+        #expect(store.deadline == nil)
+        #expect(store.activeIDs.isEmpty)
+        #expect(!coordinator.isActive)
+
+        try coordinator.schedule(
+            startAt: start, duration: 60, selectedAt: now, now: now.addingTimeInterval(5)
+        )
+        #expect(store.scheduledStart == start)
+        #expect(store.deadline == start.addingTimeInterval(60))
+    }
+
     @Test("Only a future scheduled block can be cancelled")
     func cancellationAndStartBounds() throws {
         let store = MemoryAppBlockStore(selection: [
@@ -161,7 +208,7 @@ struct AppBlockCoordinatorTests {
             try coordinator.schedule(startAt: now, duration: 60, now: now)
         }
         #expect(throws: AppBlockError.invalidStart) {
-            try coordinator.schedule(startAt: now.addingTimeInterval(86_401), duration: 60, now: now)
+            try coordinator.schedule(startAt: now.addingTimeInterval(2_592_001), duration: 60, now: now)
         }
         try coordinator.schedule(startAt: now.addingTimeInterval(600), duration: 60, now: now)
         try coordinator.cancelSchedule(now: now.addingTimeInterval(599))
@@ -189,7 +236,7 @@ struct AppBlockCoordinatorTests {
             try selected.start(duration: 59, now: now)
         }
         #expect(throws: LockDeadlineError.durationTooLong) {
-            try selected.start(duration: 86_401, now: now)
+            try selected.start(duration: 2_592_001, now: now)
         }
         #expect(store.deadline == nil)
     }

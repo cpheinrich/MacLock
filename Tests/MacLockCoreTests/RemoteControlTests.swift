@@ -83,6 +83,26 @@ struct RemoteControlTests {
         #expect(services.macStore.deadline == request.endAt)
     }
 
+    @Test("Remote schedules validate both multi-day intervals before committing", arguments: [
+        (2_592_000.0, 2_592_000.0, true),
+        (2_592_001.0, 900.0, false),
+        (3_600.0, 2_592_001.0, false),
+    ])
+    func multiDaySchedule(delay: TimeInterval, duration: TimeInterval, accepted: Bool) {
+        let now = Date(timeIntervalSince1970: 1_700_000_000)
+        let start = now.addingTimeInterval(delay)
+        let services = Services()
+        let request = ControlRequest(
+            operation: .scheduleMac, selectedAt: now,
+            startAt: start, endAt: start.addingTimeInterval(duration)
+        )
+        let response = ControlRequestHandler.handle(
+            request, mac: services.mac, tor: services.tor, now: now)
+        #expect(response.accepted == accepted)
+        #expect(services.macStore.start == (accepted ? start : nil))
+        #expect(services.macStore.deadline == (accepted ? request.endAt : nil))
+    }
+
     @Test("An existing longer Tor block satisfies a request without shortening it")
     func cannotShortenTor() throws {
         let now = Date(timeIntervalSince1970: 1_700_000_000)

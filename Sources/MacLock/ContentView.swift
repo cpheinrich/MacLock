@@ -14,7 +14,7 @@ struct ContentView: View {
     @State private var lockMode = 0
     @State private var showingAppConfirmation = false
     @State private var pendingAppDuration: TimeInterval?
-    @State private var pendingAppStart: Date?
+    @State private var pendingAppSchedule: (selectedAt: Date, start: Date)?
     @State private var lockThisMac = true
     @State private var macDeviceIDs: Set<UUID> = []
     @State private var blockTorHere = true
@@ -23,14 +23,11 @@ struct ContentView: View {
     @State private var isSubmitting = false
     @AppStorage("lastMultiMacResult") private var lastMultiMacResult = ""
 
-    @State private var macHoursText = "0"
-    @State private var macMinutesText = "15"
-    @State private var macDelayHoursText = "0"
-    @State private var macDelayMinutesText = "45"
+    @State private var macDuration = LockTimeFields(totalMinutes: 15)
+    @State private var macDelay = LockTimeFields(totalMinutes: 45)
     @State private var editingMacSchedule = false
     @State private var editingRemoteID: UUID?
-    @State private var initialMacDelayHoursText = ""
-    @State private var initialMacDelayMinutesText = ""
+    @State private var initialMacDelay: LockTimeFields?
     @State private var torDaysText = "0"
     @State private var torHoursText = "0"
     @State private var torMinutesText = "15"
@@ -161,21 +158,23 @@ struct ContentView: View {
         }
         .alert("Block selected apps?", isPresented: $showingAppConfirmation) {
             Button("Cancel", role: .cancel) {}
-            Button(pendingAppStart == nil ? "Block Apps" : "Schedule Block", role: .destructive) {
+            Button(pendingAppSchedule == nil ? "Block Apps" : "Schedule Block", role: .destructive) {
                 guard let duration = pendingAppDuration else { return }
                 do {
-                    if let start = pendingAppStart {
-                        try appBlockCoordinator.schedule(startAt: start, duration: duration)
+                    if let schedule = pendingAppSchedule {
+                        try appBlockCoordinator.schedule(
+                            startAt: schedule.start, duration: duration, selectedAt: schedule.selectedAt
+                        )
                     } else {
                         try appBlockCoordinator.start(duration: duration)
                     }
                 }
                 catch { startError = error.localizedDescription }
                 pendingAppDuration = nil
-                pendingAppStart = nil
+                pendingAppSchedule = nil
             }
         } message: {
-            Text("Selected apps will close from \((pendingAppStart ?? Date()).formatted(date: .abbreviated, time: .shortened)) until \((pendingAppStart ?? Date()).addingTimeInterval(pendingAppDuration ?? 0).formatted(date: .abbreviated, time: .shortened)). Save work first. Once the block starts, it cannot be cancelled in MacLock.")
+            Text("Selected apps will close from \((pendingAppSchedule?.start ?? Date()).formatted(date: .abbreviated, time: .shortened)) until \((pendingAppSchedule?.start ?? Date()).addingTimeInterval(pendingAppDuration ?? 0).formatted(date: .abbreviated, time: .shortened)). Save work first. Once the block starts, it cannot be cancelled in MacLock.")
         }
     }
 
@@ -216,15 +215,15 @@ struct ContentView: View {
                                 .buttonStyle(.bordered)
                         }
                     }
-                    durationFields(days: nil, hours: $macHoursText, minutes: $macMinutesText)
+                    durationFields($macDuration)
                     deadlineRow(
                         label: "Block ends",
                         date: selectedMacDuration.map { Date().addingTimeInterval($0) },
-                        invalidText: "Enter 1 minute to 24 hours"
+                        invalidText: "Enter 1 minute to \(LockDeadline.maximumDays) days"
                     )
                     Button("Block Selected Apps Now") {
                         pendingAppDuration = selectedMacDuration
-                        pendingAppStart = nil
+                        pendingAppSchedule = nil
                         startError = nil
                         showingAppConfirmation = true
                     }
@@ -232,15 +231,16 @@ struct ContentView: View {
                     .disabled(appBlockCoordinator.selection.isEmpty || selectedMacDuration == nil)
                     Divider()
                     Text("Or lock after a delay").font(.headline)
-                    durationFields(days: nil, hours: $macDelayHoursText, minutes: $macDelayMinutesText)
+                    durationFields($macDelay)
                     deadlineRow(
                         label: "Block starts",
                         date: selectedMacDelay.map { Date().addingTimeInterval($0) },
-                        invalidText: "Enter 1 minute to 24 hours"
+                        invalidText: "Enter 1 minute to \(LockDeadline.maximumDays) days"
                     )
                     Button("Schedule Selected Apps") {
-                        let start = Date().addingTimeInterval(selectedMacDelay ?? 0)
-                        pendingAppStart = start
+                        guard let delay = selectedMacDelay else { return }
+                        let selectedAt = Date()
+                        pendingAppSchedule = (selectedAt, selectedAt.addingTimeInterval(delay))
                         pendingAppDuration = selectedMacDuration
                         startError = nil
                         showingAppConfirmation = true
@@ -317,12 +317,12 @@ struct ContentView: View {
                     }
                 }
 
-                durationFields(days: nil, hours: $macHoursText, minutes: $macMinutesText)
+                durationFields($macDuration)
 
                 deadlineRow(
                     label: "Unlocks",
                     date: selectedMacDuration.map { Date().addingTimeInterval($0) },
-                    invalidText: "Enter 1 minute to 24 hours"
+                    invalidText: "Enter 1 minute to \(LockDeadline.maximumDays) days"
                 )
 
                 if !coordinator.hasAccessibilityPermission {
@@ -357,11 +357,11 @@ struct ContentView: View {
                 Divider()
                 Text("Or lock after a delay")
                     .font(.headline)
-                durationFields(days: nil, hours: $macDelayHoursText, minutes: $macDelayMinutesText)
+                durationFields($macDelay)
                 deadlineRow(
                     label: "Locks",
                     date: selectedMacDelay.map { Date().addingTimeInterval($0) },
-                    invalidText: "Enter 1 minute to 24 hours"
+                    invalidText: "Enter 1 minute to \(LockDeadline.maximumDays) days"
                 )
                 Button {
                     prepareMacSchedule()
@@ -400,9 +400,9 @@ struct ContentView: View {
             if coordinator.canEditSchedule() {
                 if editingMacSchedule {
                     Text("Lock duration")
-                    durationFields(days: nil, hours: $macHoursText, minutes: $macMinutesText)
+                    durationFields($macDuration)
                     Text("Delay from now")
-                    durationFields(days: nil, hours: $macDelayHoursText, minutes: $macDelayMinutesText)
+                    durationFields($macDelay)
                     Button("Update schedule") { prepareMacSchedule() }
                         .disabled(selectedMacDuration == nil || selectedMacDelay == nil)
                 } else {
@@ -435,9 +435,9 @@ struct ContentView: View {
                             .font(.callout)
                             if editingRemoteID == schedule.deviceID {
                                 Text("Lock duration")
-                                durationFields(days: nil, hours: $macHoursText, minutes: $macMinutesText)
+                                durationFields($macDuration)
                                 Text("Delay from now")
-                                durationFields(days: nil, hours: $macDelayHoursText, minutes: $macDelayMinutesText)
+                                durationFields($macDelay)
                                 Button("Update schedule") { prepareMacSchedule() }
                                     .disabled(selectedMacDuration == nil || selectedMacDelay == nil || isSubmitting)
                             } else if schedule.start.timeIntervalSinceNow > LockCoordinator.editFreezeWindow {
@@ -545,19 +545,21 @@ struct ContentView: View {
         .background(.quaternary, in: RoundedRectangle(cornerRadius: 12))
     }
 
+    private func durationFields(_ fields: Binding<LockTimeFields>) -> some View {
+        durationFields(days: fields.days, hours: fields.hours, minutes: fields.minutes)
+    }
+
     private func durationFields(
-        days: Binding<String>?,
+        days: Binding<String>,
         hours: Binding<String>,
         minutes: Binding<String>
     ) -> some View {
         HStack(spacing: 8) {
             Text("Custom")
             Spacer()
-            if let days {
-                durationField("Days", text: days, suffix: "days")
-            }
+            durationField("Days", text: days, suffix: "days")
             durationField("Hours", text: hours, suffix: "hours")
-            durationField("Minutes", text: minutes, suffix: "minutes")
+            durationField("Minutes", text: minutes, suffix: "min")
         }
     }
 
@@ -613,17 +615,7 @@ struct ContentView: View {
         .background(color.opacity(0.08), in: RoundedRectangle(cornerRadius: 14))
     }
 
-    private var selectedMacDuration: TimeInterval? {
-        guard
-            let hours = Int(macHoursText.trimmingCharacters(in: .whitespaces)),
-            let minutes = Int(macMinutesText.trimmingCharacters(in: .whitespaces)),
-            (0...24).contains(hours),
-            (0...59).contains(minutes)
-        else { return nil }
-
-        let totalMinutes = hours * 60 + minutes
-        return (1...1_440).contains(totalMinutes) ? TimeInterval(totalMinutes * 60) : nil
-    }
+    private var selectedMacDuration: TimeInterval? { macDuration.duration }
 
     private var hasMacTargets: Bool { lockThisMac || !macDeviceIDs.isEmpty }
     private var hasTorTargets: Bool { blockTorHere || !torDeviceIDs.isEmpty }
@@ -692,17 +684,7 @@ struct ContentView: View {
         lastMultiMacResult = results.joined(separator: "\n")
     }
 
-    private var selectedMacDelay: TimeInterval? {
-        guard
-            let hours = Int(macDelayHoursText.trimmingCharacters(in: .whitespaces)),
-            let minutes = Int(macDelayMinutesText.trimmingCharacters(in: .whitespaces)),
-            (0...24).contains(hours),
-            (0...59).contains(minutes)
-        else { return nil }
-
-        let totalMinutes = hours * 60 + minutes
-        return (1...1_440).contains(totalMinutes) ? TimeInterval(totalMinutes * 60) : nil
-    }
+    private var selectedMacDelay: TimeInterval? { macDelay.duration }
 
     private var selectedTorDuration: TimeInterval? {
         guard
@@ -744,8 +726,7 @@ struct ContentView: View {
         let selectedAt = Date()
         let delayWasUnchanged =
             (editingMacSchedule || editingRemoteID != nil)
-            && macDelayHoursText == initialMacDelayHoursText
-            && macDelayMinutesText == initialMacDelayMinutesText
+            && macDelay == initialMacDelay
         let start =
             delayWasUnchanged
             ? (editingRemoteID.flatMap { scheduleStore.schedule(for: $0)?.start }
@@ -798,10 +779,8 @@ struct ContentView: View {
     private func beginEditingRemoteSchedule(_ schedule: RemoteSchedule) {
         let delayMinutes = max(1, Int((schedule.start.timeIntervalSinceNow / 60).rounded(.up)))
         let durationMinutes = Int(schedule.end.timeIntervalSince(schedule.start) / 60)
-        macDelayHoursText = String(delayMinutes / 60)
-        macDelayMinutesText = String(delayMinutes % 60)
-        initialMacDelayHoursText = macDelayHoursText
-        initialMacDelayMinutesText = macDelayMinutesText
+        macDelay = LockTimeFields(totalMinutes: delayMinutes)
+        initialMacDelay = macDelay
         setMacDuration(durationMinutes)
         editingRemoteID = schedule.deviceID
         editingMacSchedule = false
@@ -811,10 +790,8 @@ struct ContentView: View {
         guard let start = coordinator.scheduledStart, let end = coordinator.deadline else { return }
         let delayMinutes = max(1, Int((start.timeIntervalSince(Date()) / 60).rounded(.up)))
         let durationMinutes = Int(end.timeIntervalSince(start) / 60)
-        macDelayHoursText = String(delayMinutes / 60)
-        macDelayMinutesText = String(delayMinutes % 60)
-        initialMacDelayHoursText = macDelayHoursText
-        initialMacDelayMinutesText = macDelayMinutesText
+        macDelay = LockTimeFields(totalMinutes: delayMinutes)
+        initialMacDelay = macDelay
         setMacDuration(durationMinutes)
         editingMacSchedule = true
         editingRemoteID = nil
@@ -839,8 +816,7 @@ struct ContentView: View {
     }
 
     private func setMacDuration(_ totalMinutes: Int) {
-        macHoursText = String(totalMinutes / 60)
-        macMinutesText = String(totalMinutes % 60)
+        macDuration = LockTimeFields(totalMinutes: totalMinutes)
     }
 
     private func setTorDuration(_ duration: TimeInterval) {
