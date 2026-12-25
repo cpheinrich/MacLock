@@ -2,7 +2,8 @@ import Foundation
 
 public struct LockDeadline: Equatable, Sendable {
     public static let minimumDuration: TimeInterval = 60
-    public static let maximumDuration: TimeInterval = 24 * 60 * 60
+    public static let maximumDays = 30
+    public static let maximumDuration = TimeInterval(maximumDays * 86_400)
 
     public let date: Date
 
@@ -36,7 +37,7 @@ public enum LockDeadlineError: LocalizedError, Equatable {
         case .durationTooShort:
             "Choose at least one minute."
         case .durationTooLong:
-            "Choose no more than 24 hours."
+            "Choose no more than \(LockDeadline.maximumDays) days."
         case .deadlinePassed:
             "The confirmed lock time has already passed. Choose a duration again."
         }

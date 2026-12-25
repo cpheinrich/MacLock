@@ -16,10 +16,10 @@ The published version:
 
 - defaults to 15 minutes and offers 15-minute, 30-minute, 1-hour, 2-hour, 4-hour, 8-hour, and
   12-hour Mac-lock presets;
-- can schedule the Mac lock to begin after a chosen delay of 1 minute to 24 hours; a schedule can
+- can schedule the Mac lock to begin after a chosen delay of 1 minute to 30 days; a schedule can
   be edited or cancelled only while its start is more than 30 minutes away, so delays of 30
   minutes or less become fixed as soon as they are confirmed;
-- accepts custom Mac durations up to 24 hours;
+- accepts custom Mac durations up to 30 days;
 - stores an absolute deadline and resumes an active lock after the app relaunches;
 - stores an absolute Mac-lock start time for delayed locks and resumes the schedule after relaunch;
 - registers a launchd-managed guardian that relaunches MacLock while its deadline is active;
@@ -30,10 +30,19 @@ The published version:
 - controls selected Macs over SSH using a bundled command while each Mac keeps its own enforcement;
 - stores editable remote device names, Tailscale SSH hosts, and macOS usernames on the controlling Mac;
 - starts with only This Mac selected for a Mac lock.
-- lets you save a list of selected apps, then block those apps for 1 minute to 24 hours
-  now or after a delay of up to 24 hours, while the rest of the Mac remains usable;
+- lets you save a list of selected apps, then block those apps for 1 minute to 30 days
+  now or after a delay of up to 30 days, while the rest of the Mac remains usable;
 - keeps selected-app blocks across relaunches, immediately applies an active block to newly
   added apps, and defers removing a blocked app until the timer ends.
+
+## Setting a timer
+
+Enter days, hours and minutes for the duration and, if scheduling, for the delay.
+Days starts at zero. Enter a zero for each unused unit. A blank field or an all-zero
+interval keeps its action disabled. A day means 24 elapsed hours, including across
+daylight saving changes. Each interval can be up to 30 days. Check the dates and
+times in the confirmation before committing. Update remote Macs to 0.6.0 or later
+before sending a duration or delay longer than 24 hours.
 
 Quitting or Force Quitting MacLock during an active deadline causes its launchd guardian to relaunch
 it and resume enforcement. Safe Mode, another administrator account, disabling the background item,

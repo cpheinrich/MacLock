@@ -16,7 +16,7 @@ struct LockDeadlineTests {
 
     @Test("Rejects unsafe duration bounds", arguments: [
         (30.0, LockDeadlineError.durationTooShort),
-        (86_401.0, LockDeadlineError.durationTooLong),
+        (2_592_001.0, LockDeadlineError.durationTooLong),
     ])
     func rejectsInvalidDuration(duration: TimeInterval, expectedError: LockDeadlineError) {
         #expect(throws: expectedError) {
