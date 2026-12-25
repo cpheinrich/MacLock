@@ -559,7 +559,7 @@ struct ContentView: View {
             Spacer()
             durationField("Days", text: days, suffix: "days")
             durationField("Hours", text: hours, suffix: "hours")
-            durationField("Minutes", text: minutes, suffix: "minutes")
+            durationField("Minutes", text: minutes, suffix: "min")
         }
     }
 
